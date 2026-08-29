@@ -1,26 +1,39 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ImageBackground } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ImageBackground, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Heart, AlertCircle } from 'lucide-react-native';
+import { AlertCircle, Bell, BookMarked, BookOpen, Heart } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/contexts/ThemeContext';
 import { useDailyPsalm } from '../../src/hooks/useDailyPsalm';
+import { useDailyGospel } from '../../src/hooks/useDailyGospel';
+import { useDailyPsalmNotification } from '../../src/hooks/useDailyPsalmNotification';
 import { ResponsiveTitle } from '../../src/components/ResponsiveTitle';
-import { useResponsiveLayout } from '../../src/hooks/useResponsiveLayout';
+import { SHORT_PRAYERS } from '../../src/lib/shortPrayers';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { currentColors, isLightMode } = useTheme();
-  const { getFontSize, getSpacing, getPadding, isSmallScreen } = useResponsiveLayout();
   const { psalm: dailyPsalm, loading: psalmLoading, error: psalmError } = useDailyPsalm();
+  const { chapter: dailyGospel, gospel: dailyGospelBook, loading: gospelLoading } = useDailyGospel();
+  const { settings: psalmNotify, busy: psalmNotifyBusy, setEnabled: setPsalmNotifyEnabled } = useDailyPsalmNotification();
   const [screenError, setScreenError] = useState<string | null>(null);
+  const [prayerIndex, setPrayerIndex] = useState(0);
+  const shortPrayer = SHORT_PRAYERS[prayerIndex];
 
-  // Choose background image based on theme
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      setPrayerIndex((prev) => (prev + 1) % SHORT_PRAYERS.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const psalmNotifyTime = `${String(psalmNotify.hour).padStart(2, '0')}:${String(psalmNotify.minute).padStart(2, '0')}`;
+
   const backgroundImage = isLightMode
     ? require('../../assets/images/bela_verzija_ruka.png')
     : require('../../assets/images/covek_ka_bogu.png');
 
-  // Fallback UI component
   const FallbackUI = ({ error, onRetry }: { error: string; onRetry: () => void }) => (
     <View style={[styles.fallbackContainer, { backgroundColor: currentColors.primary }]}>
       <AlertCircle size={48} color={currentColors.accentGold} />
@@ -41,25 +54,30 @@ export default function HomeScreen() {
     </View>
   );
 
-  // Error boundary for this screen
-  const handleScreenError = (error: string) => {
-    console.error('HomeScreen error:', error);
-    setScreenError(error);
-  };
-
   const retryScreen = () => {
     setScreenError(null);
-    window.location.reload?.(); // For web, on native this will just reset state
   };
 
   if (screenError) {
     return <FallbackUI error={screenError} onRetry={retryScreen} />;
   }
 
-  // Handle psalm error with fallback
   if (psalmError && !psalmLoading) {
     return <FallbackUI error="Грешка при учитавању псалма дана" onRetry={retryScreen} />;
   }
+
+  const clip = (text: string, max = 52) => {
+    const clean = text.replace(/\s+/g, ' ').trim().replace(/[,;:.…]+$/u, '');
+    const cut = clean.length > max ? clean.slice(0, max).trim().replace(/[,;:.]+$/u, '') : clean;
+    return `${cut}…`;
+  };
+
+  const psalmPreview = dailyPsalm
+    ? clip(dailyPsalm.content?.[0] || dailyPsalm.title || '')
+    : '';
+  const gospelPreview = dailyGospel?.content?.[0]
+    ? clip(dailyGospel.content[0])
+    : '';
 
   return (
     <View style={[styles.container, { backgroundColor: currentColors.primary }]}>
@@ -70,11 +88,31 @@ export default function HomeScreen() {
         resizeMode="cover"
       >
         <View style={styles.overlay} />
-        <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.scrollContainer}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+            <TouchableOpacity
+              style={[
+                styles.supportChip,
+                {
+                  borderColor: currentColors.accentGold,
+                  backgroundColor: isLightMode ? 'rgba(255,255,255,0.9)' : 'rgba(12,12,12,0.72)',
+                },
+              ]}
+              onPress={() => router.push('/support')}
+            >
+              <Heart size={14} color={currentColors.accentGold} fill={currentColors.accentGold} />
+              <Text style={[styles.supportChipText, { color: currentColors.accentGold }]}>Подржи апликацију</Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.header}>
             <View style={[styles.headerTitleContainer, isLightMode && styles.headerTitleContainerLight]}>
               <ResponsiveTitle
-                baseFontSize={32}
+                baseFontSize={30}
                 minScale={0.6}
                 maxScale={1.2}
                 color={currentColors.accentGold}
@@ -83,92 +121,184 @@ export default function HomeScreen() {
                 ПСАЛТИР
               </ResponsiveTitle>
             </View>
+            <Text style={[styles.headerSubtitle, { color: isLightMode ? '#4A4A4A' : '#E8D9A0' }]}>
+              Псалми · Јеванђеља · Молитве
+            </Text>
           </View>
 
-          {/* Main Actions */}
           <View style={styles.actionsContainer}>
-            {/* Psalm of the Day - Quote Style */}
-            <TouchableOpacity 
-              style={[styles.psalmOfDayCard, { borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}
-              onPress={() => {
-                if (dailyPsalm) {
-                  router.push(`/psalm/${dailyPsalm.id}`);
-                }
-              }}
-              disabled={Boolean(psalmLoading || psalmError || !dailyPsalm)}
+            <View
+              style={[
+                styles.todayCard,
+                {
+                  backgroundColor: currentColors.cardBackground,
+                  borderColor: currentColors.borderColor,
+                },
+              ]}
             >
-              <View style={[styles.psalmOfDayContent, { backgroundColor: currentColors.cardBackground }]}>
-                <Text style={[styles.psalmOfDayLabel, { color: currentColors.accentGold }]}>ПСАЛАМ ДАНА</Text>
-                {psalmLoading ? (
-                  <>
-                    <Text style={[styles.psalmOfDayNumber, { color: currentColors.primaryText }]}>Учитавање...</Text>
-                    <Text style={[styles.psalmOfDayQuote, { color: currentColors.secondaryText }]}>
-                      Одабирамо псалам за данас...
-                    </Text>
-                  </>
-                ) : psalmError ? (
-                  <>
-                    <Text style={[styles.psalmOfDayNumber, { color: currentColors.primaryText }]}>Грешка</Text>
-                    <Text style={[styles.psalmOfDayQuote, { color: currentColors.secondaryText }]}>
-                      Није могуће учитати псалам дана
-                    </Text>
-                  </>
-                ) : dailyPsalm ? (
-                  <>
-                    <Text style={[styles.psalmOfDayNumber, { color: currentColors.primaryText }]}>Псалам {dailyPsalm.id}</Text>
-                    <Text style={[styles.psalmOfDayQuote, { color: currentColors.secondaryText }]}>
-                      "{dailyPsalm.content[0] || dailyPsalm.title}..."
-                    </Text>
-                    <Text style={[styles.psalmOfDayAction, { color: currentColors.accentGold }]}>Прочитај цео псалам</Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={[styles.psalmOfDayNumber, { color: currentColors.primaryText }]}>Псалам дана</Text>
-                    <Text style={[styles.psalmOfDayQuote, { color: currentColors.secondaryText }]}>
-                      Нема доступних псалама
-                    </Text>
-                  </>
-                )}
+              <View style={styles.todaySplit}>
+                <TouchableOpacity
+                  style={styles.todayCol}
+                  onPress={() => {
+                    if (dailyPsalm) router.push(`/psalm/${dailyPsalm.id}`);
+                  }}
+                  disabled={Boolean(psalmLoading || psalmError || !dailyPsalm)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.dailyLabel, { color: currentColors.accentGold }]}>ПСАЛАМ</Text>
+                  {psalmLoading ? (
+                    <Text style={[styles.dailyTitle, { color: currentColors.primaryText }]}>…</Text>
+                  ) : dailyPsalm ? (
+                    <>
+                      <Text style={[styles.dailyTitle, { color: currentColors.primaryText }]}>
+                        Псалам {dailyPsalm.id}
+                      </Text>
+                      <Text style={[styles.dailyQuote, { color: currentColors.secondaryText }]} numberOfLines={2}>
+                        {psalmPreview}
+                      </Text>
+                      <Text style={[styles.dailyAction, { color: currentColors.accentGold }]}>Прочитај</Text>
+                    </>
+                  ) : (
+                    <Text style={[styles.dailyQuote, { color: currentColors.secondaryText }]}>Нема псалма</Text>
+                  )}
+                </TouchableOpacity>
+
+                <View style={[styles.todayDivider, { backgroundColor: currentColors.borderColor }]} />
+
+                <TouchableOpacity
+                  style={styles.todayCol}
+                  onPress={() => {
+                    if (dailyGospel) {
+                      router.push(`/gospel-chapter/${dailyGospel.id}`);
+                    } else {
+                      router.push('/gospels');
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.dailyLabel, { color: currentColors.accentGold }]}>ЈЕВАНЂЕЉЕ</Text>
+                  {gospelLoading ? (
+                    <Text style={[styles.dailyTitle, { color: currentColors.primaryText }]}>…</Text>
+                  ) : dailyGospel ? (
+                    <>
+                      <Text style={[styles.dailyTitle, { color: currentColors.primaryText }]}>
+                        {dailyGospelBook?.short_name || ''} {dailyGospel.chapter_number}
+                      </Text>
+                      <Text style={[styles.dailyQuote, { color: currentColors.secondaryText }]} numberOfLines={2}>
+                        {gospelPreview}
+                      </Text>
+                      <Text style={[styles.dailyAction, { color: currentColors.accentGold }]}>Прочитај</Text>
+                    </>
+                  ) : (
+                    <Text style={[styles.dailyQuote, { color: currentColors.secondaryText }]}>Отвори јеванђеља</Text>
+                  )}
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
 
-            <TouchableOpacity 
-              style={[styles.actionButton, { borderColor: currentColors.borderColor, shadowColor: currentColors.accentGold }]}
-              onPress={() => router.push('/psalter')}
-            >
-              <LinearGradient
-                colors={['#D4AF37', '#B8941F', '#5C1A1B']}
-                style={styles.actionGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                <View style={styles.actionIcon}>
-                  <Text style={styles.actionIconText}>📖</Text>
-                </View>
-                <Text style={styles.actionText}>Отвори Псалтир</Text>
-                <Text style={styles.actionSubtext}>150 псалама Давидових</Text>
-              </LinearGradient>
-            </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity 
-              style={[styles.actionButton, { borderColor: currentColors.borderColor, shadowColor: currentColors.accentGold }]}
-              onPress={() => router.push('/prayerbook')}
+            <View
+              style={[
+                styles.notifyCard,
+                {
+                  backgroundColor: currentColors.cardBackground,
+                  borderColor: currentColors.borderColor,
+                },
+              ]}
             >
-              <LinearGradient
-                colors={['#B8941F', '#D4AF37', '#8B2635']}
-                style={styles.actionGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                <View style={styles.actionIcon}>
-                  <Text style={styles.actionIconText}>🙏</Text>
+              <View style={styles.notifyRow}>
+                <Bell size={16} color={currentColors.accentGold} />
+                <View style={styles.notifyCopy}>
+                  <Text style={[styles.notifyTitle, { color: currentColors.primaryText }]}>
+                    Псалам дана · {psalmNotifyTime}
+                  </Text>
+                  <TouchableOpacity onPress={() => router.push('/reminders')} activeOpacity={0.7}>
+                    <Text style={[styles.notifyHint, { color: currentColors.tertiaryText }]}>
+                      Време мењате у Подсетницима
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.actionText}>Отвори Молитвеник</Text>
-                <Text style={styles.actionSubtext}>Јутарње и вечерње молитве</Text>
-              </LinearGradient>
-            </TouchableOpacity>
+                <Switch
+                  value={psalmNotify.enabled}
+                  onValueChange={(value) => { void setPsalmNotifyEnabled(value); }}
+                  disabled={psalmNotifyBusy}
+                  trackColor={{ false: currentColors.switchOffTrack, true: currentColors.switchOnTrack }}
+                  thumbColor={psalmNotify.enabled ? currentColors.switchOnThumb : currentColors.switchOffThumb}
+                  ios_backgroundColor={currentColors.switchOffTrack}
+                />
+              </View>
+            </View>
+
+            <View style={styles.bookList}>
+              <TouchableOpacity
+                style={[
+                  styles.bookRow,
+                  { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor },
+                ]}
+                onPress={() => router.push('/psalter')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.bookIcon, { backgroundColor: currentColors.accentGold }]}>
+                  <BookOpen size={20} color={currentColors.primary} />
+                </View>
+                <View style={styles.bookCopy}>
+                  <Text style={[styles.bookTitle, { color: currentColors.primaryText }]}>Псалтир</Text>
+                  <Text style={[styles.bookSub, { color: currentColors.tertiaryText }]}>150 псалама Давидових</Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.bookRow,
+                  { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor },
+                ]}
+                onPress={() => router.push('/gospels')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.bookIcon, { backgroundColor: currentColors.accentRed }]}>
+                  <BookOpen size={20} color="#FFFFFF" />
+                </View>
+                <View style={styles.bookCopy}>
+                  <Text style={[styles.bookTitle, { color: currentColors.primaryText }]}>Јеванђеља</Text>
+                  <Text style={[styles.bookSub, { color: currentColors.tertiaryText }]}>Матеј · Марко · Лука · Јован</Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.bookRow,
+                  { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor },
+                ]}
+                onPress={() => router.push('/prayerbook')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.bookIcon, { backgroundColor: currentColors.accentRedDark }]}>
+                  <BookMarked size={20} color="#FFFFFF" />
+                </View>
+                <View style={styles.bookCopy}>
+                  <Text style={[styles.bookTitle, { color: currentColors.primaryText }]}>Молитвеник</Text>
+                  <Text style={[styles.bookSub, { color: currentColors.tertiaryText }]}>Јутарње и вечерње молитве</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            <View
+              style={[
+                styles.blessingCard,
+                {
+                  backgroundColor: currentColors.cardBackground,
+                  borderColor: currentColors.borderColor,
+                },
+              ]}
+            >
+              <Text style={[styles.blessingLabel, { color: currentColors.accentGold }]}>
+                {shortPrayer.title}
+              </Text>
+              <Text style={[styles.homeBlessing, { color: currentColors.primaryText }]}>
+                {shortPrayer.text}
+              </Text>
+            </View>
           </View>
-
         </ScrollView>
       </ImageBackground>
     </View>
@@ -190,122 +320,178 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backgroundColor: 'rgba(0, 0, 0, 0.38)',
     zIndex: 1,
   },
   scrollContainer: {
     flex: 1,
     zIndex: 2,
   },
-  header: {
-    paddingTop: 80,
+  scrollContent: {
+    flexGrow: 1,
+  },
+  topBar: {
     paddingHorizontal: 20,
-    paddingBottom: 40,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  supportChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  supportChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  header: {
+    paddingTop: 22,
+    paddingHorizontal: 20,
+    paddingBottom: 14,
     alignItems: 'center',
   },
   headerTitle: {
-    // ResponsiveTitle komponenta će upravljati fontom
     textAlign: 'center',
     flexShrink: 1,
     width: '100%',
-    includeFontPadding: false,
   },
   headerTitleContainer: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   headerTitleContainerLight: {
     backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
   },
   headerSubtitle: {
-    fontSize: 14,
-    marginTop: 5,
-    fontStyle: 'italic',
+    fontSize: 13,
+    marginTop: 8,
+    letterSpacing: 1.2,
   },
   actionsContainer: {
+    flexGrow: 1,
     paddingHorizontal: 20,
-    gap: 15,
-    marginBottom: 30,
+    paddingTop: 20,
+    gap: 12,
+    paddingBottom: 20,
   },
-  actionButton: {
-    borderRadius: 15,
-    overflow: 'hidden',
-    borderWidth: 2,
+  todayCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
   },
-  actionGradient: {
-    borderRadius: 13,
-    padding: 30,
-    alignItems: 'center',
+  todaySplit: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
   },
-  actionIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 15,
+  todayCol: {
+    flex: 1,
+    paddingVertical: 2,
   },
-  actionIconText: {
-    fontSize: 24,
+  todayDivider: {
+    width: 1,
+    marginHorizontal: 14,
   },
-  actionText: {
-    color: '#FFFFFF',
-    fontSize: 18,
+  dailyLabel: {
+    fontSize: 10,
     fontWeight: '700',
-    marginBottom: 5,
-    letterSpacing: 1,
-    textAlign: 'center',
-    adjustsFontSizeToFit: true,
-    minimumFontScale: 0.8,
-    numberOfLines: 2,
-  },
-  actionSubtext: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    opacity: 0.8,
-    textAlign: 'center',
-    adjustsFontSizeToFit: true,
-    minimumFontScale: 0.8,
-  },
-  psalmOfDayCard: {
-    borderRadius: 15,
-    borderWidth: 2,
-    marginBottom: 15,
-  },
-  psalmOfDayContent: {
-    padding: 25,
-    borderRadius: 13,
-  },
-  psalmOfDayLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 2,
+    letterSpacing: 1.4,
     marginBottom: 8,
   },
-  psalmOfDayNumber: {
-    fontSize: 24,
+  dailyTitle: {
+    fontSize: 17,
     fontWeight: 'bold',
-    marginBottom: 12,
+    marginBottom: 8,
   },
-  psalmOfDayQuote: {
+  dailyQuote: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    lineHeight: 19,
+    marginBottom: 10,
+  },
+  dailyAction: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  notifyCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  notifyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  notifyHint: {
+    fontSize: 11,
+    marginTop: 3,
+  },
+  notifyCopy: {
+    flex: 1,
+  },
+  notifyTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  bookList: {
+    gap: 8,
+  },
+  bookRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+  },
+  bookIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookCopy: {
+    flex: 1,
+  },
+  bookTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  bookSub: {
+    fontSize: 12,
+    marginTop: 3,
+  },
+  blessingCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 18,
+    paddingVertical: 20,
+    minHeight: 108,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blessingLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    marginBottom: 8,
+  },
+  homeBlessing: {
+    textAlign: 'center',
     fontSize: 16,
     fontStyle: 'italic',
     lineHeight: 24,
-    marginBottom: 15,
-    textAlign: 'left',
-    adjustsFontSizeToFit: true,
-    minimumFontScale: 0.8,
-  },
-  psalmOfDayAction: {
-    fontSize: 14,
-    fontWeight: '500',
   },
   fallbackContainer: {
     flex: 1,

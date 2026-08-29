@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plus, Calendar, Tag, Heart, Trash } from 'lucide-react-native';
+import { Plus, Calendar, Tag, Trash, Pencil } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../src/contexts/ThemeContext';
 
@@ -21,9 +21,9 @@ export default function DiaryScreen() {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
 
   const [showNewEntry, setShowNewEntry] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [newEntryTitle, setNewEntryTitle] = useState('');
   const [newEntryContent, setNewEntryContent] = useState('');
-  const [expandedEntries, setExpandedEntries] = useState<string[]>([]);
 
   useEffect(() => {
     loadEntries();
@@ -51,23 +51,57 @@ export default function DiaryScreen() {
     }
   };
 
-  const handleAddEntry = async () => {
-    if (newEntryTitle.trim() && newEntryContent.trim()) {
+  const resetForm = () => {
+    setNewEntryTitle('');
+    setNewEntryContent('');
+    setEditingId(null);
+    setShowNewEntry(false);
+  };
+
+  const openNewEntry = () => {
+    if (showNewEntry && !editingId) {
+      resetForm();
+      return;
+    }
+    setEditingId(null);
+    setNewEntryTitle('');
+    setNewEntryContent('');
+    setShowNewEntry(true);
+  };
+
+  const openEditEntry = (entry: DiaryEntry) => {
+    setEditingId(entry.id);
+    setNewEntryTitle(entry.title);
+    setNewEntryContent(entry.content);
+    setShowNewEntry(true);
+  };
+
+  const handleSaveEntry = async () => {
+    if (!newEntryTitle.trim() || !newEntryContent.trim()) return;
+
+    if (editingId) {
+      const updatedEntries = entries.map((entry) =>
+        entry.id === editingId
+          ? { ...entry, title: newEntryTitle.trim(), content: newEntryContent.trim() }
+          : entry
+      );
+      setEntries(updatedEntries);
+      await saveEntries(updatedEntries);
+    } else {
       const newEntry: DiaryEntry = {
         id: Date.now().toString(),
-        title: newEntryTitle,
-        content: newEntryContent,
+        title: newEntryTitle.trim(),
+        content: newEntryContent.trim(),
         date: new Date().toISOString().split('T')[0],
         tags: [],
-        mood: '📝'
+        mood: '📝',
       };
       const updatedEntries = [newEntry, ...entries];
       setEntries(updatedEntries);
       await saveEntries(updatedEntries);
-      setNewEntryTitle('');
-      setNewEntryContent('');
-      setShowNewEntry(false);
     }
+
+    resetForm();
   };
 
   const handleDeleteEntry = async (entryId: string) => {
@@ -77,13 +111,6 @@ export default function DiaryScreen() {
     console.log('📖 Deleted diary entry:', entryId);
   };
 
-  const toggleEntryExpansion = (entryId: string) => {
-    setExpandedEntries(prev => 
-      prev.includes(entryId) 
-        ? prev.filter(id => id !== entryId)
-        : [...prev, entryId]
-    );
-  };
   return (
     <View style={[styles.container, { backgroundColor: currentColors.primary }]}>
       <View style={styles.header}>
@@ -95,7 +122,7 @@ export default function DiaryScreen() {
         {/* Add New Entry Button */}
         <TouchableOpacity 
           style={[styles.addButton, { borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}
-          onPress={() => setShowNewEntry(!showNewEntry)}
+          onPress={openNewEntry}
         >
           <LinearGradient
             colors={['#D4AF37', '#B8941F']}
@@ -109,6 +136,9 @@ export default function DiaryScreen() {
         {/* New Entry Form */}
         {showNewEntry && (
           <View style={[styles.newEntryForm, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}>
+            <Text style={[styles.sectionTitle, { color: currentColors.accentGold, marginBottom: 12 }]}>
+              {editingId ? 'Измени белешку' : 'Нова белешка'}
+            </Text>
             <TextInput
               style={[styles.titleInput, { backgroundColor: currentColors.primary, color: currentColors.primaryText, borderColor: currentColors.tertiary }]}
               placeholder="Наслов белешке..."
@@ -128,13 +158,15 @@ export default function DiaryScreen() {
             <View style={styles.formButtons}>
               <TouchableOpacity 
                 style={[styles.saveButton, { backgroundColor: currentColors.accentGold }]}
-                onPress={handleAddEntry}
+                onPress={handleSaveEntry}
               >
-                <Text style={[styles.saveButtonText, { color: currentColors.primary }]}>Сачувај</Text>
+                <Text style={[styles.saveButtonText, { color: currentColors.primary }]}>
+                  {editingId ? 'Сачувај измене' : 'Сачувај'}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity 
                 style={[styles.cancelButton, { backgroundColor: currentColors.tertiary }]}
-                onPress={() => setShowNewEntry(false)}
+                onPress={resetForm}
               >
                 <Text style={[styles.cancelButtonText, { color: currentColors.secondaryText }]}>Откажи</Text>
               </TouchableOpacity>
@@ -156,14 +188,11 @@ export default function DiaryScreen() {
             <>
               <Text style={[styles.sectionTitle, { color: currentColors.accentGold }]}>Твоје бележке</Text>
               {entries.map((entry) => {
-            const isExpanded = expandedEntries.includes(entry.id);
-            const shouldShowExpandButton = entry.content.length > 100; // Show expand if content is longer than 100 chars
-            
             return <TouchableOpacity 
               key={entry.id} 
               style={[styles.entryCard, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}
-              onPress={() => shouldShowExpandButton && toggleEntryExpansion(entry.id)}
-              activeOpacity={shouldShowExpandButton ? 0.7 : 1}
+              onPress={() => openEditEntry(entry)}
+              activeOpacity={0.7}
             >
               <View style={styles.entryHeader}>
                 <Text style={styles.entryMood}>{entry.mood}</Text>
@@ -176,6 +205,12 @@ export default function DiaryScreen() {
                 </View>
                 <TouchableOpacity
                   style={styles.deleteButton}
+                  onPress={() => openEditEntry(entry)}
+                >
+                  <Pencil size={16} color={currentColors.accentGold} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.deleteButton}
                   onPress={() => handleDeleteEntry(entry.id)}
                 >
                   <Trash size={16} color={currentColors.accentGold} />
@@ -183,15 +218,13 @@ export default function DiaryScreen() {
               </View>
               <Text 
                 style={[styles.entryContent, { color: currentColors.secondaryText }]} 
-                numberOfLines={isExpanded ? undefined : 3}
+                numberOfLines={3}
               >
                 {entry.content}
               </Text>
-              {shouldShowExpandButton && (
-                <Text style={[styles.expandButton, { color: currentColors.accentGold }]}>
-                  {isExpanded ? 'Прикажи мање ↑' : 'Прикажи више ↓'}
-                </Text>
-              )}
+              <Text style={[styles.expandButton, { color: currentColors.accentGold }]}>
+                Отвори и измени
+              </Text>
               {entry.tags.length > 0 && (
                 <View style={styles.tagsContainer}>
                   {entry.tags.map((tag, index) => (

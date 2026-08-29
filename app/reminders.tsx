@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Bell, Sun, Moon, Clock } from 'lucide-react-native';
+import { ArrowLeft, Bell, BookOpen, Sun, Moon } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../src/contexts/ThemeContext';
+import { useDailyPsalmNotification } from '../src/hooks/useDailyPsalmNotification';
 
 interface ReminderSettings {
   morningEnabled: boolean;
@@ -25,6 +26,12 @@ export default function RemindersScreen() {
     morningTime: { hour: 7, minute: 0 },
     eveningTime: { hour: 19, minute: 0 },
   });
+  const {
+    settings: psalmNotify,
+    busy: psalmNotifyBusy,
+    setEnabled: setPsalmNotifyEnabled,
+    setTime: setPsalmNotifyTime,
+  } = useDailyPsalmNotification();
 
   useEffect(() => {
     loadSettings();
@@ -261,6 +268,28 @@ export default function RemindersScreen() {
     return `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
   };
 
+  const adjustPsalmTime = async (adjustment: 'hour+' | 'hour-' | 'minute+' | 'minute-') => {
+    let hour = psalmNotify.hour;
+    let minute = psalmNotify.minute;
+
+    switch (adjustment) {
+      case 'hour+':
+        hour = (hour + 1) % 24;
+        break;
+      case 'hour-':
+        hour = hour === 0 ? 23 : hour - 1;
+        break;
+      case 'minute+':
+        minute = (minute + 1) % 60;
+        break;
+      case 'minute-':
+        minute = minute === 0 ? 59 : minute - 1;
+        break;
+    }
+
+    await setPsalmNotifyTime(hour, minute);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: currentColors.primary }]}>
       <View style={styles.header}>
@@ -276,7 +305,7 @@ export default function RemindersScreen() {
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={[styles.description, { color: currentColors.secondaryText }]}>
-          Подесите подсетнике за јутарње и вечерње молитве
+          Подесите подсетнике за молитве и псалам дана
         </Text>
 
         {/* Morning Reminder */}
@@ -343,8 +372,9 @@ export default function RemindersScreen() {
           <Switch
             value={settings.morningEnabled}
             onValueChange={toggleMorningReminder}
-            trackColor={{ false: currentColors.tertiary, true: currentColors.accentGold }}
-            thumbColor={settings.morningEnabled ? currentColors.primary : currentColors.secondary}
+            trackColor={{ false: currentColors.switchOffTrack, true: currentColors.switchOnTrack }}
+            thumbColor={settings.morningEnabled ? currentColors.switchOnThumb : currentColors.switchOffThumb}
+            ios_backgroundColor={currentColors.switchOffTrack}
           />
         </View>
 
@@ -412,8 +442,79 @@ export default function RemindersScreen() {
           <Switch
             value={settings.eveningEnabled}
             onValueChange={toggleEveningReminder}
-            trackColor={{ false: currentColors.tertiary, true: currentColors.accentGold }}
-            thumbColor={settings.eveningEnabled ? currentColors.primary : currentColors.secondary}
+            trackColor={{ false: currentColors.switchOffTrack, true: currentColors.switchOnTrack }}
+            thumbColor={settings.eveningEnabled ? currentColors.switchOnThumb : currentColors.switchOffThumb}
+            ios_backgroundColor={currentColors.switchOffTrack}
+          />
+        </View>
+
+        <View style={[styles.reminderCard, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}>
+          <LinearGradient
+            colors={['#8B2635', '#B8941F']}
+            style={styles.reminderIconContainer}
+          >
+            <BookOpen size={24} color="#FFFFFF" />
+          </LinearGradient>
+          
+          <View style={styles.reminderContent}>
+            <Text style={[styles.reminderTitle, { color: currentColors.primaryText }]}>Псалам дана</Text>
+            <Text style={[styles.reminderSubtitle, { color: currentColors.secondaryText }]}>Сваки дан нови псалам</Text>
+            
+            <View style={styles.timeContainer}>
+              <Text style={[styles.timeLabel, { color: currentColors.tertiaryText }]}>Време:</Text>
+              <View style={styles.timePickerWrapper}>
+                <View style={styles.timeDisplay}>
+                  <Text style={[styles.timeDisplayText, { color: currentColors.accentGold }]}>
+                    {formatTime(psalmNotify.hour, psalmNotify.minute)}
+                  </Text>
+                </View>
+                <View style={styles.timeControlsRow}>
+                  <View style={styles.timeControlGroup}>
+                    <Text style={[styles.controlLabel, { color: currentColors.tertiaryText }]}>Сат</Text>
+                    <View style={styles.controlButtons}>
+                      <TouchableOpacity 
+                        style={[styles.controlButton, { backgroundColor: currentColors.tertiary }]}
+                        onPress={() => adjustPsalmTime('hour-')}
+                      >
+                        <Text style={[styles.controlButtonText, { color: currentColors.primaryText }]}>-</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        style={[styles.controlButton, { backgroundColor: currentColors.tertiary }]}
+                        onPress={() => adjustPsalmTime('hour+')}
+                      >
+                        <Text style={[styles.controlButtonText, { color: currentColors.primaryText }]}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.timeControlGroup}>
+                    <Text style={[styles.controlLabel, { color: currentColors.tertiaryText }]}>Мин</Text>
+                    <View style={styles.controlButtons}>
+                      <TouchableOpacity 
+                        style={[styles.controlButton, { backgroundColor: currentColors.tertiary }]}
+                        onPress={() => adjustPsalmTime('minute-')}
+                      >
+                        <Text style={[styles.controlButtonText, { color: currentColors.primaryText }]}>-</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        style={[styles.controlButton, { backgroundColor: currentColors.tertiary }]}
+                        onPress={() => adjustPsalmTime('minute+')}
+                      >
+                        <Text style={[styles.controlButtonText, { color: currentColors.primaryText }]}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </View>
+          </View>
+          
+          <Switch
+            value={psalmNotify.enabled}
+            onValueChange={(value) => { void setPsalmNotifyEnabled(value); }}
+            disabled={psalmNotifyBusy}
+            trackColor={{ false: currentColors.switchOffTrack, true: currentColors.switchOnTrack }}
+            thumbColor={psalmNotify.enabled ? currentColors.switchOnThumb : currentColors.switchOffThumb}
+            ios_backgroundColor={currentColors.switchOffTrack}
           />
         </View>
 
@@ -421,6 +522,9 @@ export default function RemindersScreen() {
         <View style={styles.instructionsSection}>
           <Text style={[styles.instructionsTitle, { color: currentColors.accentGold }]}>Како раде подсетници</Text>
           <View style={[styles.instructionsCard, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}>
+            <Text style={[styles.instructionText, { color: currentColors.secondaryText }]}>
+              • Псалам дана стиже као обавештење само ако га укључите
+            </Text>
             <Text style={[styles.instructionText, { color: currentColors.secondaryText }]}>
               • Подсетници се активирају сваки дан у подешено време
             </Text>
@@ -437,7 +541,7 @@ export default function RemindersScreen() {
         </View>
 
         {/* Active Reminders Status */}
-        {(settings.morningEnabled || settings.eveningEnabled) && (
+        {(settings.morningEnabled || settings.eveningEnabled || psalmNotify.enabled) && (
           <View style={styles.statusSection}>
             <Text style={[styles.statusTitle, { color: currentColors.accentGold }]}>Активни подсетници</Text>
             <View style={[styles.statusCard, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}>
@@ -454,6 +558,14 @@ export default function RemindersScreen() {
                   <Bell size={16} color={currentColors.accentGold} />
                   <Text style={[styles.statusText, { color: currentColors.primaryText }]}>
                     Вечерња молитва - {formatTime(settings.eveningTime.hour, settings.eveningTime.minute)}
+                  </Text>
+                </View>
+              )}
+              {psalmNotify.enabled && (
+                <View style={styles.statusItem}>
+                  <Bell size={16} color={currentColors.accentGold} />
+                  <Text style={[styles.statusText, { color: currentColors.primaryText }]}>
+                    Псалам дана - {formatTime(psalmNotify.hour, psalmNotify.minute)}
                   </Text>
                 </View>
               )}

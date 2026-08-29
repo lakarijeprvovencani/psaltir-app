@@ -3,6 +3,21 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
+const previousResolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    platform === 'web' &&
+    (moduleName === 'react-native-google-mobile-ads' ||
+      moduleName.startsWith('react-native-google-mobile-ads/'))
+  ) {
+    return { type: 'empty' };
+  }
+  if (previousResolveRequest) {
+    return previousResolveRequest(context, moduleName, platform);
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
+
 // Ensure resolver can find TypeScript files
 config.resolver.sourceExts.push('ts', 'tsx');
 

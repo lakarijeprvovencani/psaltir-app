@@ -137,7 +137,7 @@ export default function MoreScreen() {
     {
       icon: <Bell size={24} color="#FFFFFF" />,
       title: 'Подсетници',
-      subtitle: 'Јутарње и вечерње молитве',
+      subtitle: 'Молитве и псалам дана',
       color: '#5C1A1B',
       action: () => router.push('/reminders')
     },
@@ -473,7 +473,7 @@ export default function MoreScreen() {
 
         {/* App Info */}
         <View style={styles.appInfoSection}>
-          <Text style={[styles.appVersion, { color: currentColors.accentGold }]}>Верзија 1.0.0</Text>
+          <Text style={[styles.appVersion, { color: currentColors.accentGold }]}>Верзија 1.0.2</Text>
           <Text style={[styles.appDescription, { color: currentColors.tertiaryText }]}>
             Псалтир апликација
           </Text>

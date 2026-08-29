@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Stack } from 'expo-router';
+import { AppState, Platform } from 'react-native';
+import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,6 +11,20 @@ import { AudioProvider } from '../src/contexts/AudioContext';
 import { ActivityProvider } from '../src/contexts/ActivityContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { refreshDailyPsalmNotifications } from '../src/lib/dailyPsalmNotifications';
+
+let handledPsalmNotificationId: string | null = null;
+
+function openPsalmFromNotification(response: Notifications.NotificationResponse | null) {
+  if (!response) return;
+
+  const identifier = response.notification.request.identifier;
+  const psalmId = response.notification.request.content.data?.psalmId;
+  if (!psalmId || handledPsalmNotificationId === identifier) return;
+
+  handledPsalmNotificationId = identifier;
+  router.push(`/psalm/${psalmId}`);
+}
 
 // Configure notifications
 Notifications.setNotificationHandler({
@@ -30,6 +45,25 @@ function RootLayoutContent() {
   // Check if permissions screen should be shown
   useEffect(() => {
     checkPermissionsStatus();
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    refreshDailyPsalmNotifications().catch(() => {});
+
+    Notifications.getLastNotificationResponseAsync().then(openPsalmFromNotification);
+    const responseSub = Notifications.addNotificationResponseReceivedListener(openPsalmFromNotification);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshDailyPsalmNotifications().catch(() => {});
+      }
+    });
+
+    return () => {
+      responseSub.remove();
+      appSub.remove();
+    };
   }, []);
 
   const checkPermissionsStatus = async () => {
@@ -68,6 +102,9 @@ function RootLayoutContent() {
             <Stack.Screen name="index" />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="psalter" />
+            <Stack.Screen name="gospels" />
+            <Stack.Screen name="gospel/[id]" />
+            <Stack.Screen name="gospel-chapter/[id]" />
             <Stack.Screen name="prayerbook" />
             <Stack.Screen name="reminders" />
             <Stack.Screen name="favorites" />

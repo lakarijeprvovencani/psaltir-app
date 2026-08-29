@@ -1,14 +1,11 @@
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAllPsalms, getPsalmById, type Psalm } from '../../lib/supabase';
-
-const DAILY_PSALM_STORAGE_KEY = '@psalter_daily_psalm';
-const DAILY_PSALM_DATE_KEY = '@psalter_daily_psalm_date';
-
-interface DailyPsalmData {
-  psalmId: number;
-  date: string;
-}
+import {
+  DAILY_PSALM_DATE_KEY,
+  DAILY_PSALM_STORAGE_KEY,
+  pickPsalmForDate,
+} from '../lib/dailyPsalmNotifications';
 
 export function useDailyPsalm() {
   const [psalm, setPsalm] = useState<Psalm | null>(null);
@@ -25,26 +22,18 @@ export function useDailyPsalm() {
       setError(null);
 
       const today = new Date().toDateString();
-      
-      // Check if we have a psalm for today
       const savedDate = await AsyncStorage.getItem(DAILY_PSALM_DATE_KEY);
       const savedPsalmId = await AsyncStorage.getItem(DAILY_PSALM_STORAGE_KEY);
 
       if (savedDate === today && savedPsalmId) {
-        // We have a psalm for today, load it
-        const psalmId = parseInt(savedPsalmId, 10);
-        const psalmData = await getPsalmById(psalmId);
-        
+        const psalmData = await getPsalmById(parseInt(savedPsalmId, 10));
         if (psalmData) {
           setPsalm(psalmData);
-        } else {
-          // If psalm doesn't exist anymore, select a new one
-          await selectNewDailyPsalm();
+          return;
         }
-      } else {
-        // It's a new day or no psalm saved, select a new one
-        await selectNewDailyPsalm();
       }
+
+      await selectNewDailyPsalm();
     } catch (err) {
       console.error('Error loading daily psalm:', err);
       setError('Грешка при учитавању псалма дана');
@@ -55,23 +44,20 @@ export function useDailyPsalm() {
 
   const selectNewDailyPsalm = async () => {
     try {
-      // Get all psalms from database
       const allPsalms = await getAllPsalms();
-      
       if (allPsalms.length === 0) {
         setError('Нема доступних псалама');
         return;
       }
 
-      // Select a random psalm
-      const randomIndex = Math.floor(Math.random() * allPsalms.length);
-      const selectedPsalm = allPsalms[randomIndex];
+      const selectedPsalm = pickPsalmForDate(allPsalms, new Date());
+      if (!selectedPsalm) {
+        setError('Нема доступних псалама');
+        return;
+      }
 
-      // Save the selected psalm and today's date
-      const today = new Date().toDateString();
       await AsyncStorage.setItem(DAILY_PSALM_STORAGE_KEY, selectedPsalm.id.toString());
-      await AsyncStorage.setItem(DAILY_PSALM_DATE_KEY, today);
-
+      await AsyncStorage.setItem(DAILY_PSALM_DATE_KEY, new Date().toDateString());
       setPsalm(selectedPsalm);
     } catch (err) {
       console.error('Error selecting new daily psalm:', err);
@@ -79,7 +65,6 @@ export function useDailyPsalm() {
     }
   };
 
-  // Function to manually refresh the daily psalm (for testing or admin purposes)
   const refreshDailyPsalm = async () => {
     await selectNewDailyPsalm();
   };

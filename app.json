@@ -2,7 +2,7 @@
   "expo": {
     "name": "Псалтир",
     "slug": "psaltir-app",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/novaikonica.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,7 @@
                 "ios": {
               "supportsTablet": true,
               "bundleIdentifier": "com.psaltir.app",
-              "buildNumber": "31",
+              "buildNumber": "32",
               "infoPlist": {
         "NSCameraUsageDescription": "Ова апликација користи камеру за скенирање QR кодова.",
         "NSMicrophoneUsageDescription": "Ова апликација користи микрофон за снимање молитви.",
@@ -40,7 +40,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.psaltir.app",
-      "versionCode": 31,
+      "versionCode": 33,
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",
@@ -48,7 +48,6 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.CAMERA",
-        "android.permission.FOREGROUND_SERVICE",
         "android.permission.WAKE_LOCK"
       ]
     },
@@ -72,7 +71,24 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "buildToolsVersion": "36.0.0"
+          }
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-2192989097628166~7455220667",
+          "iosAppId": "ca-app-pub-2192989097628166~7957406247"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -84,5 +100,9 @@
         "projectId": "1c418547-9801-450f-b612-1bf318870494"
       }
     }
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-2192989097628166~7455220667",
+    "ios_app_id": "ca-app-pub-2192989097628166~7957406247"
   }
 }

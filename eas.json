@@ -25,18 +25,19 @@
         }
       },
       "android": {
-        "buildType": "apk",
+        "buildType": "app-bundle",
         "image": "latest",
         "cache": {
           "disabled": true
         }
-      },
-      "env": {
-        "NODE_ENV": "production"
       }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6749312215"
+      }
+    }
   }
 }

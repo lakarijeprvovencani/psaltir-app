@@ -342,3 +342,122 @@ export async function getAllAkatisti(): Promise<Akatist[]> {
   
   return data || []
 }
+
+export interface Gospel {
+  id: number
+  name: string
+  short_name: string
+  chapters_count: number
+}
+
+export interface GospelChapter {
+  id: number
+  gospel_id: number
+  chapter_number: number
+  title: string
+  content: string[]
+  gospel?: Gospel | null
+}
+
+export async function getGospels(): Promise<Gospel[]> {
+  if (!supabase) {
+    return []
+  }
+
+  const { data, error } = await supabase
+    .from('gospels')
+    .select('id, name, short_name, chapters_count')
+    .order('id')
+
+  if (error) {
+    console.error('Supabase error in getGospels:', error)
+    return []
+  }
+
+  return data || []
+}
+
+export async function getGospelById(gospelId: number): Promise<Gospel | null> {
+  if (!supabase) {
+    return null
+  }
+
+  const { data, error } = await supabase
+    .from('gospels')
+    .select('id, name, short_name, chapters_count')
+    .eq('id', gospelId)
+    .single()
+
+  if (error) {
+    console.error('Supabase error in getGospelById:', error)
+    return null
+  }
+
+  return data
+}
+
+export async function getGospelChapters(gospelId: number): Promise<GospelChapter[]> {
+  if (!supabase) {
+    return []
+  }
+
+  const { data, error } = await supabase
+    .from('gospel_chapters')
+    .select('id, gospel_id, chapter_number, title, content')
+    .eq('gospel_id', gospelId)
+    .order('chapter_number')
+
+  if (error) {
+    console.error('Supabase error in getGospelChapters:', error)
+    return []
+  }
+
+  return data || []
+}
+
+export async function getGospelChapterById(chapterId: number): Promise<GospelChapter | null> {
+  if (!supabase) {
+    return null
+  }
+
+  const { data, error } = await supabase
+    .from('gospel_chapters')
+    .select('id, gospel_id, chapter_number, title, content, gospels(id, name, short_name, chapters_count)')
+    .eq('id', chapterId)
+    .single()
+
+  if (error) {
+    console.error('Supabase error in getGospelChapterById:', error)
+    return null
+  }
+
+  const row = data as GospelChapter & { gospels?: Gospel | Gospel[] | null }
+  const gospel = Array.isArray(row.gospels) ? row.gospels[0] : row.gospels
+  return {
+    id: row.id,
+    gospel_id: row.gospel_id,
+    chapter_number: row.chapter_number,
+    title: row.title,
+    content: row.content || [],
+    gospel: gospel || null,
+  }
+}
+
+export async function getGospelChapterSummaries(): Promise<Pick<GospelChapter, 'id' | 'gospel_id' | 'chapter_number' | 'title'>[]> {
+  if (!supabase) {
+    return []
+  }
+
+  const { data, error } = await supabase
+    .from('gospel_chapters')
+    .select('id, gospel_id, chapter_number, title')
+    .order('gospel_id')
+    .order('chapter_number')
+
+  if (error) {
+    console.error('Supabase error in getGospelChapterSummaries:', error)
+    return []
+  }
+
+  return data || []
+}

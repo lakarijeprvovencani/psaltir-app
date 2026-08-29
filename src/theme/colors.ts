@@ -28,6 +28,10 @@ export const colors = {
     warning: '#B8941F',
     error: '#8B2635',
     info: '#2D5AA0',
+    switchOffTrack: '#6B6B6B',
+    switchOnTrack: '#D4AF37',
+    switchOffThumb: '#F2F2F2',
+    switchOnThumb: '#FFFFFF',
   },
   light: {
     // Backgrounds
@@ -58,6 +62,10 @@ export const colors = {
     warning: '#C8A429',
     error: '#B8394F',
     info: '#3D6AB0',
+    switchOffTrack: '#B0B0B0',
+    switchOnTrack: '#B8941F',
+    switchOffThumb: '#FFFFFF',
+    switchOnThumb: '#FFFFFF',
   }
 };
 

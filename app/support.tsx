@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Alert, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Alert, TextInput, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Heart, Baby, Smartphone, Copy, ExternalLink, Check } from 'lucide-react-native';
+import { ArrowLeft, Heart, Baby, Smartphone, Copy, ExternalLink, Check, Play } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../src/contexts/ThemeContext';
 import * as Clipboard from 'expo-clipboard';
 import { submitDonation } from '../lib/supabase';
+import { canShowSupportVideo, shouldSimulateSupportVideo, showSupportRewardedAd } from '../src/lib/supportRewardedAd';
 
 export default function SupportScreen() {
   const router = useRouter();
@@ -15,6 +16,53 @@ export default function SupportScreen() {
   const [donationAmount, setDonationAmount] = React.useState('');
   const [selectedCurrency, setSelectedCurrency] = React.useState<'RSD' | 'EUR'>('RSD');
   const [donationSubmitted, setDonationSubmitted] = React.useState(false);
+  const [videoBusy, setVideoBusy] = React.useState(false);
+  const [showAdSim, setShowAdSim] = React.useState(false);
+  const [adSecondsLeft, setAdSecondsLeft] = React.useState(8);
+  const showVideoSupport = canShowSupportVideo();
+
+  React.useEffect(() => {
+    if (!showAdSim) return;
+    setAdSecondsLeft(8);
+    const interval = setInterval(() => {
+      setAdSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [showAdSim]);
+
+  const finishSupportVideo = (result: 'watched' | 'dismissed' | 'unavailable') => {
+    if (result === 'watched') {
+      Alert.alert('Хвала', 'Хвала вам што сте погледали видео и подржали апликацију.');
+    } else if (result === 'unavailable') {
+      Alert.alert('Видео није доступан', 'Тренутно нема видеа. Можете подржати апликацију и уплатом ако желите.');
+    }
+  };
+
+  const closeAdSimulation = (watched: boolean) => {
+    setShowAdSim(false);
+    if (watched) finishSupportVideo('watched');
+  };
+
+  const handleSupportVideo = async () => {
+    if (videoBusy || showAdSim) return;
+    setVideoBusy(true);
+    try {
+      if (shouldSimulateSupportVideo()) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        setShowAdSim(true);
+        return;
+      }
+      finishSupportVideo(await showSupportRewardedAd());
+    } finally {
+      setVideoBusy(false);
+    }
+  };
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -123,6 +171,35 @@ export default function SupportScreen() {
         {/* Always show app tab since babies tab is temporarily hidden */}
         {renderAppTab()}
       </ScrollView>
+
+      <Modal visible={showAdSim} animationType="fade" presentationStyle="fullScreen">
+        <View style={styles.adSimScreen}>
+          <View style={styles.adSimTopBar}>
+            <Text style={styles.adSimBadge}>СИМУЛАЦИЈА</Text>
+            <Text style={styles.adSimTimer}>
+              {adSecondsLeft > 0 ? `Преостало ${adSecondsLeft}с` : 'Готово'}
+            </Text>
+          </View>
+
+          <View style={styles.adSimStage}>
+            <Play size={56} color="#D4AF37" />
+            <Text style={styles.adSimBrand}>Реклама</Text>
+            <Text style={styles.adSimCopy}>
+              Овде Google пушта кратку рекламу. Није од апликације. Од гледања аутор добија мали проценат за одржавање Псалтира.
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.adSimClose, adSecondsLeft > 0 && styles.adSimCloseDisabled]}
+            onPress={() => closeAdSimulation(adSecondsLeft === 0)}
+            disabled={adSecondsLeft > 0}
+          >
+            <Text style={[styles.adSimCloseText, adSecondsLeft > 0 && styles.adSimCloseTextDisabled]}>
+              {adSecondsLeft > 0 ? `Сачекајте ${adSecondsLeft}с` : 'Настави'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
     </View>
   );
 
@@ -325,6 +402,44 @@ export default function SupportScreen() {
             Уколико желите, можете дати добровољан допринос како бисмо наставили да је унапређујемо и додајемо нове могућности.
           </Text>
         </View>
+
+        {showVideoSupport && (
+          <View
+            style={[
+              styles.adCard,
+              {
+                backgroundColor: currentColors.cardBackground,
+                borderColor: currentColors.accentRed,
+                shadowColor: currentColors.accentRed,
+              },
+            ]}
+          >
+            <View style={styles.adCardHeader}>
+              <View style={[styles.adCardIconWrap, { backgroundColor: currentColors.accentRedDark }]}>
+                <Play size={18} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.adCardTitle, { color: currentColors.primaryText }]}>
+                Подршка рекламом
+              </Text>
+            </View>
+            <Text style={[styles.introText, { color: currentColors.secondaryText, marginBottom: 16, textAlign: 'left' }]}>
+              Google пушта кратку рекламу. Није од апликације и није обавезна. Може бити било шта што Google изабере. Од гледања аутор добија мали проценат који иде на одржавање Псалтира.
+            </Text>
+            <TouchableOpacity
+              style={[
+                styles.adButton,
+                { backgroundColor: currentColors.info, opacity: videoBusy ? 0.6 : 1 },
+              ]}
+              onPress={handleSupportVideo}
+              disabled={videoBusy}
+            >
+              <Play size={16} color="#FFFFFF" />
+              <Text style={[styles.adButtonText, { color: '#FFFFFF' }]}>
+                {videoBusy ? 'Учитавање...' : 'Погледај рекламу'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* App Development Donations */}
         <View style={[styles.donationCard, { backgroundColor: currentColors.cardBackground, borderColor: currentColors.borderColor, shadowColor: currentColors.shadowColor }]}>
@@ -786,5 +901,102 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
     fontStyle: 'italic',
+  },
+  adCard: {
+    borderRadius: 15,
+    marginBottom: 20,
+    borderWidth: 1,
+    padding: 20,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  adCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
+  adCardIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adCardTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  adButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+  },
+  adButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  adSimScreen: {
+    flex: 1,
+    backgroundColor: '#0C0C0C',
+    paddingTop: 56,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+    justifyContent: 'space-between',
+  },
+  adSimTopBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  adSimBadge: {
+    color: '#D4AF37',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  adSimTimer: {
+    color: '#CCCCCC',
+    fontSize: 13,
+  },
+  adSimStage: {
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  adSimBrand: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '700',
+    marginTop: 20,
+    marginBottom: 12,
+  },
+  adSimCopy: {
+    color: '#CCCCCC',
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  adSimClose: {
+    backgroundColor: '#D4AF37',
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  adSimCloseDisabled: {
+    backgroundColor: '#2A2A2A',
+  },
+  adSimCloseText: {
+    color: '#0C0C0C',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  adSimCloseTextDisabled: {
+    color: '#888888',
   },
 });
